@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Sudoku</title>
+<meta name="claude:search" content="A Sudoku game with four difficulty levels: easy, medium, hard and expert. The player fills a 9x9 number grid with undo, erase, pencil notes and hints, and loses after three mistakes. Shows score and all-time best. Confetti falls when a puzzle is solved. Clean faded-green number puzzle board for phones.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfdfb,#141b17);--ink:light-dark(#1d2a22,#eaf2ec);--soft:light-dark(#5f7266,#a3b5a9);--line:light-dark(#cfdcd3,#37463d);--bold:light-dark(#3f5a4a,#8ba595);--acc:light-dark(#47735a,#9ccbae);--onacc:light-dark(#fff,#10231a);--peer:light-dark(#edf4ef,#1f2a24);--same:light-dark(#d3e4d8,#30473a);--sel:light-dark(#aacdb5,#4a7259);--bad:light-dark(#c62f22,#d9483a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#menu{min-height:100dvh;max-width:440px;margin:auto;padding:24px 20px;display:flex;flex-direction:column;justify-content:center;gap:24px}
+h1{font-size:46px;line-height:1.05;margin:0;text-align:center}
+#motif{display:grid;grid-template-columns:repeat(3,1fr);width:min(200px,28dvh);aspect-ratio:1;margin:0 auto;border:3px solid var(--bold)}
+#motif i{display:grid;place-items:center;font:500 30px/1 inherit;font-style:normal;font-size:30px;border:1px solid var(--line)}
+#motif .s{background:var(--sel)}#motif .n{color:var(--acc)}
+#levels{display:grid;gap:10px}
+#levels button,.big{min-height:54px;border-radius:14px;width:100%;padding:0 18px;font-weight:600;font-size:18px}
+#levels button{display:flex;justify-content:space-between;align-items:center;background:var(--peer)}
+#levels small{font-weight:500;font-size:14px;color:var(--soft)}
+.big{background:var(--acc);color:var(--onacc)}
+.alt{background:var(--peer);color:var(--ink)}
+#menu p{margin:0;text-align:center;color:var(--soft)}
+</style>
+<main id="menu">
+  <div id="motif" aria-hidden="true"><i>5</i><i></i><i class="n">9</i><i></i><i class="s"></i><i>2</i><i class="n">7</i><i>1</i><i></i></div>
+  <h1>Sudoku</h1>
+  <button class="big" id="resume" hidden></button>
+  <p id="msg">Choose a difficulty</p>
+  <div id="levels"></div>
+</main>
+
+<style>
+#game{--w:min(100vw - 16px,100dvh - 318px,620px);min-height:100dvh;width:max(var(--w),300px);margin:auto;display:flex;flex-direction:column;justify-content:space-evenly;gap:8px;padding:6px 0 12px}
+#back{align-self:flex-start;min-height:44px;padding:0 8px;color:var(--acc);font-weight:600}
+#stats{display:flex;justify-content:space-between;color:var(--soft);font-size:14px;font-weight:500;text-align:center;padding:0 6px}
+#stats b{display:block;font-size:17px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+#stats svg{width:16px;height:16px;vertical-align:-2px;margin-right:4px}
+#stats div:first-child{text-align:left}#stats div:last-child{text-align:right}
+#board{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));aspect-ratio:1;border:3px solid var(--bold);width:100%}
+#board button{aspect-ratio:1;display:grid;place-items:center;font-size:calc(max(var(--w),300px)*.066);line-height:1;border-right:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden}
+#board .r{border-right:2.5px solid var(--bold)}#board .d{border-bottom:2.5px solid var(--bold)}
+#board .er{border-right:0}#board .ed{border-bottom:0}
+#board .user{color:var(--acc)}#board .peer{background:var(--peer)}#board .same{background:var(--same)}
+#board .sel{background:var(--sel)}#board .user{font-weight:700}
+#board .bad{color:#fff;background:var(--bad);text-decoration:line-through;text-decoration-thickness:2px}#board .bad.sel{box-shadow:inset 0 0 0 3px var(--ink)}
+#miss.hit{color:var(--bad)}
+.notes{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);width:94%;height:94%;font-size:calc(max(var(--w),300px)*.027);color:var(--soft);place-items:center}
+.sel .notes{color:var(--ink)}
+#tools{display:grid;grid-template-columns:repeat(4,1fr)}
+#tools button{display:grid;justify-items:center;gap:3px;min-height:58px;font-size:14px;font-weight:500;color:var(--soft);position:relative;align-content:center}
+#tools svg{width:28px;height:28px}
+#tools em{position:absolute;top:0;left:calc(50% + 6px);font-style:normal;font-size:13px;line-height:20px;font-weight:700;min-width:20px;padding:0 6px;border-radius:10px;background:var(--soft);color:var(--bg)}
+#tools .on{color:var(--acc)}#tools .on em,#hc{background:var(--acc)!important;color:var(--onacc)!important}
+#tools button:disabled{opacity:.4}
+#pad{display:grid;grid-template-columns:repeat(9,1fr)}
+#pad button{min-height:56px;font-size:36px;line-height:1;color:var(--acc);border-radius:10px}
+#pad button:active{background:var(--same)}#pad .off{visibility:hidden}
+</style>
+<main id="game" hidden>
+  <button id="back">‹ Menu</button>
+  <div id="stats">
+    <div>All time<b><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h10v2h4v3a5 5 0 0 1-5 5 5 5 0 0 1-3 2v3h4v3H7v-3h4v-3a5 5 0 0 1-3-2 5 5 0 0 1-5-5V5h4zM5 7v1a3 3 0 0 0 2 3V7zm14 0h-2v4a3 3 0 0 0 2-3z"/></svg><span id="best">0</span></b></div>
+    <div>Difficulty<b id="diff"></b></div><div>Score<b id="score">0</b></div><div>Mistakes<b id="miss">0/3</b></div>
+  </div>
+  <div id="board" role="group" aria-label="Sudoku board"></div>
+  <div id="tools">
+    <button id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4 4 8l4 4M4 8h10a6 6 0 0 1 0 12H8"/></svg>Undo</button>
+    <button id="erase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5h13v14H8l-6-7zM12 9l6 6M18 9l-6 6"/></svg>Erase</button>
+    <button id="notes" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>Notes<em id="nf">Off</em></button>
+    <button id="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17c0-3-3-4-3-8a6 6 0 0 1 12 0c0 4-3 5-3 8zM10 21h4"/></svg>Hint<em id="hc">3</em></button>
+  </div>
+  <div id="pad"></div>
+</main>
+
+<style>
+#end{position:fixed;inset:0;background:#0d1a13a6;display:grid;place-items:center;padding:20px}
+#end section{background:var(--bg);border-radius:20px;padding:26px 22px;width:min(100%,360px);display:grid;gap:12px;text-align:center}
+#end h2{margin:0;font-size:32px;line-height:1.1}#end p{margin:0 0 6px;color:var(--soft)}
+#confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+</style>
+<div id="end" role="dialog" aria-modal="true" aria-labelledby="et" hidden><section><h2 id="et"></h2><p id="ep"></p><button class="big" id="e1"></button><button class="big alt" id="e2">Menu</button></section></div>
+<canvas id="confetti" aria-hidden="true" hidden></canvas>
+
+<script id="engine">
+// Puzzle engine: every puzzle has one solution and is graded by the techniques it needs.
+const Engine=(()=>{
+const R=i=>i/9|0,C=i=>i%9,B=i=>(R(i)/3|0)*3+(C(i)/3|0);
+const units=[];
+for(let k=0;k<9;k++){const r=[],c=[],b=[];for(let i=0;i<81;i++){if(R(i)==k)r.push(i);if(C(i)==k)c.push(i);if(B(i)==k)b.push(i)}units.push(r,c,b)}
+const peers=[...Array(81)].map((_,i)=>[...Array(81).keys()].filter(j=>j!=i&&(R(j)==R(i)||C(j)==C(i)||B(j)==B(i))));
+const pc=m=>{let n=0;while(m){m&=m-1;n++}return n},bit=m=>31-Math.clz32(m);
+const shuffle=a=>{for(let i=a.length;i>1;){const j=Math.random()*i--|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+// Counts solutions up to limit; g is left holding the first solution when limit is 1.
+function solve(g,limit,rand){
+  const r=Array(9).fill(0),c=Array(9).fill(0),b=Array(9).fill(0);
+  for(let i=0;i<81;i++)if(g[i]){const m=1<<g[i];if((r[R(i)]|c[C(i)]|b[B(i)])&m)return 0;r[R(i)]|=m;c[C(i)]|=m;b[B(i)]|=m}
+  let n=0;
+  const go=()=>{
+    let at=-1,ms=0,min=10;
+    for(let i=0;i<81;i++)if(!g[i]){const m=1022&~(r[R(i)]|c[C(i)]|b[B(i)]),k=pc(m);if(k<min){min=k;at=i;ms=m;if(k<2)break}}
+    if(at<0)return ++n>=limit;
+    const ds=[];for(let d=1;d<10;d++)if(ms>>d&1)ds.push(d);
+    if(rand)shuffle(ds);
+    const y=R(at),x=C(at),z=B(at);
+    for(const d of ds){const m=1<<d;g[at]=d;r[y]|=m;c[x]|=m;b[z]|=m;if(go())return true;g[at]=0;r[y]&=~m;c[x]&=~m;b[z]&=~m}
+    return false};
+  go();return n}
+// 1: singles only. 2: also needs locked candidates or pairs. 3: needs more advanced logic.
+function grade(p){
+  const g=p.slice(),cand=Array(81).fill(1022);let level=1,left=81;
+  const put=(i,d)=>{g[i]=d;cand[i]=0;left--;for(const j of peers[i])cand[j]&=~(1<<d)};
+  p.forEach((d,i)=>d&&put(i,d));
+  const singles=()=>{
+    for(let i=0;i<81;i++)if(!g[i]&&pc(cand[i])==1){put(i,bit(cand[i]));return true}
+    for(const u of units)for(let d=1;d<10;d++){const s=u.filter(i=>cand[i]>>d&1);if(s.length==1){put(s[0],d);return true}}
+    return false};
+  const cut=(cells,m)=>{let ch=false;for(const i of cells)if(cand[i]&m){cand[i]&=~m;ch=true}return ch};
+  const mid=()=>{
+    for(const u of units)for(let d=1;d<10;d++){const s=u.filter(i=>cand[i]>>d&1);
+      if(s.length>1&&s.length<4)for(const v of units)if(v!=u&&s.every(i=>v.includes(i))&&cut(v.filter(i=>!s.includes(i)),1<<d))return true}
+    for(const u of units){const e=u.filter(i=>!g[i]);
+      for(let a=0;a<e.length;a++)for(let b=a+1;b<e.length;b++){
+        const m=cand[e[a]]|cand[e[b]],rest=e.filter((_,k)=>k!=a&&k!=b);
+        if(pc(m)==2&&cut(rest,m))return true;
+        let o=0;for(const i of rest)o|=cand[i];
+        const h=m&~o;if(pc(h)==2&&cut([e[a],e[b]],1022&~h))return true}}
+    return false};
+  while(left){if(singles())continue;level=2;if(!mid())return 3}
+  return level}
+const spec=[{clues:40,want:1},{clues:32,want:1},{clues:27,want:2},{clues:24,want:3}];
+function make(level){
+  const {clues,want}=spec[level],t=Date.now();let best=null;
+  for(;;){
+    const solution=Array(81).fill(0);solve(solution,1,true);
+    const p=solution.slice();let n=81;
+    for(const i of shuffle([...Array(81).keys()])){
+      if(n<=clues)break;
+      const d=p[i];p[i]=0;
+      if(solve(p.slice(),2)>1||(want==1&&grade(p)>1))p[i]=d;else n--}
+    const g=grade(p),off=Math.abs(g-want)*100+(n-clues);
+    if(!best||off<best.off)best={puzzle:p,solution,grade:g,off};
+    if(g==want&&n<=clues+3||Date.now()-t>4000)return best}}
+return{make,solve,grade,peers,R,C,B}})();
+</script>
+<script>
+{
+const $=id=>document.getElementById(id),{peers,R,C}=Engine;
+const LV=['Easy','Medium','Hard','Expert'],PTS=[50,100,150,250],KEY='sudoku-plum-v1';
+let S=null,best=[0,0,0,0];                       // S is the current game
+const pack=()=>({S,best});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(pack()))}catch(e){}};
+const fmt=n=>n.toLocaleString();
+const mk=(p,cls,txt)=>{const b=document.createElement('button');if(cls)b.className=cls;if(txt!=null)b.textContent=txt;p.append(b);return b};
+
+const lvBtns=LV.map((n,i)=>{const b=mk($('levels'),'',n),s=document.createElement('small');b.append(s);b.id='lv'+i;b.onclick=()=>start(i);return b});
+const cells=[...Array(81)].map((_,i)=>{const r=R(i),c=C(i),b=mk($('board'),[c==8?'er':c%3==2?'r':'',r==8?'ed':r%3==2?'d':''].join(' ').trim());b.dataset.c=b.className;b.onclick=()=>{if(S){S.sel=i;draw()}};return b});
+const pad=[...Array(9)].map((_,k)=>{const b=mk($('pad'),'',k+1);b.onclick=()=>enter(k+1);return b});
+
+function menu(){stopConfetti();
+  $('game').hidden=$('end').hidden=true;$('menu').hidden=false;$('msg').textContent='Choose a difficulty';
+  const live=S&&!S.over;$('resume').hidden=!live;
+  if(live)$('resume').textContent=`Continue ${LV[S.lv]} game`;
+  lvBtns.forEach((b,i)=>{b.disabled=false;b.lastChild.textContent=best[i]?'Best '+fmt(best[i]):''})}
+function start(lv){
+  $('msg').textContent='Creating your puzzle…';lvBtns.forEach(b=>b.disabled=true);
+  setTimeout(()=>{const m=Engine.make(lv);begin(lv,m.puzzle,m.solution)},40)}
+function begin(lv,puzzle,solution){
+  S={lv,puzzle,solution,v:puzzle.slice(),n:Array(81).fill(0),paid:Array(81).fill(0),sel:puzzle.indexOf(0),score:0,miss:0,hints:3,combo:0,notes:false,undo:[],over:''};
+  show()}
+function show(){stopConfetti();$('menu').hidden=$('end').hidden=true;$('game').hidden=false;draw();if(S.over)finish()}
+const push=()=>{S.undo.push([S.v.slice(),S.n.slice()]);if(S.undo.length>200)S.undo.shift()};
+const right=i=>S.v[i]==S.solution[i];
+function place(i,d){S.v[i]=d;S.n[i]=0;if(d==S.solution[i])for(const j of peers[i])S.n[j]&=~(1<<d)}
+function enter(d){
+  const i=S?.sel;if(!S||S.over||i<0||right(i)||pad[d-1].className)return;
+  if(S.notes){if(S.v[i])return;push();S.n[i]^=1<<d;return draw()}
+  if(S.v[i]==d)return;
+  push();place(i,d);
+  if(right(i)){if(!S.paid[i]){S.paid[i]=1;S.score+=PTS[S.lv]+10*Math.min(S.combo++,10)}}
+  else{S.miss++;S.combo=0}
+  check();react(i)}
+function check(){
+  if(S.miss>=3)S.over='lost';
+  else if(S.v.every((_,i)=>right(i))){S.over='won';S.score+=PTS[S.lv]*(10+5*(3-S.miss)+5*S.hints)}
+  if(S.over){S.record=S.score>Math.max(...best);best[S.lv]=Math.max(best[S.lv],S.score)}
+  draw();if(S.over)finish();if(S.over=='won')confetti()}
+function erase(){const i=S.sel;if(S.over||i<0||right(i)||!(S.v[i]||S.n[i]))return;push();S.v[i]=0;S.n[i]=0;draw()}
+function undo(){if(S.over||!S.undo.length)return;[S.v,S.n]=S.undo.pop();draw()}
+function hint(){
+  if(S.over||!S.hints)return;
+  let i=S.sel;if(i<0||right(i)){const e=S.v.map((_,k)=>k).filter(k=>!right(k));i=e[Math.random()*e.length|0]}
+  push();S.sel=i;S.hints--;S.paid[i]=1;place(i,S.solution[i]);check();react(i)}
+const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+// Correct numbers pop with a green flash; wrong ones shake.
+function react(i){
+  if(calm())return;
+  if(right(i))cells[i].animate([{transform:'scale(1)',background:'#5fae7d'},{transform:'scale(1.18)',background:'#5fae7d',offset:.35},{transform:'scale(1)'}],{duration:550,easing:'ease-out'});
+  else cells[i].animate([0,-6,6,-5,5,-2,0].map(x=>({transform:`translateX(${x}px)`})),{duration:380})}
+let raf=0;
+function confetti(){
+  if(calm())return;
+  const c=$('confetti'),x=c.getContext('2d'),k=Math.min(devicePixelRatio||1,2),W=innerWidth,H=innerHeight;
+  c.hidden=false;c.width=W*k;c.height=H*k;x.scale(k,k);cancelAnimationFrame(raf);
+  const col=['#6fa383','#a9cdb5','#f2c14e','#e98a6d','#7fb3c8','#ffffff'];
+  const ps=[...Array(170)].map((_,n)=>{const l=n%2;return{x:l?0:W,y:H*.65,vx:(l?1:-1)*(.15+Math.random()*.85)*Math.max(W,420)*1.1,vy:-(.6+Math.random()*.9)*H,w:6+Math.random()*7,a:Math.random()*6,s:Math.random()*10-5,c:col[n%6],t:Math.random()*.5}});
+  let t0=0,last=0;
+  const step=t=>{
+    t0||=last=t;const dt=Math.min((t-last)/1000,.05),age=(t-t0)/1000;last=t;x.clearRect(0,0,W,H);
+    for(const p of ps){
+      if(age<p.t)continue;
+      p.vx*=1-1.3*dt;p.vy=Math.min(p.vy+H*1.5*dt,H*.38);p.x+=p.vx*dt;p.y+=p.vy*dt;p.a+=p.s*dt;
+      x.save();x.globalAlpha=Math.max(0,Math.min(1,5-age));x.translate(p.x,p.y);x.rotate(p.a);x.scale(1,Math.cos(p.a*2));x.fillStyle=p.c;x.fillRect(-p.w/2,-p.w/3,p.w,p.w*.66);x.restore()}
+    if(age<5)raf=requestAnimationFrame(step);else stopConfetti()};
+  raf=requestAnimationFrame(step)}
+function stopConfetti(){cancelAnimationFrame(raf);$('confetti').hidden=true}
+function finish(){
+  const w=S.over=='won';
+  $('et').textContent=w?'Puzzle solved':'Three mistakes';
+  $('ep').textContent=`${LV[S.lv]} score: ${fmt(S.score)}`+(S.record&&S.score?'. New all-time best!':'');
+  $('e1').textContent=w?`New ${LV[S.lv]} game`:'Try this puzzle again';
+  $('e1').onclick=()=>{if(w){const l=S.lv;menu();start(l)}else begin(S.lv,S.puzzle,S.solution)};
+  $('end').hidden=false;$('e1').focus({preventScroll:true})}
+function draw(){
+  const s=S.sel,sv=s>=0?S.v[s]:0,near=s>=0?peers[s]:[];
+  cells.forEach((b,i)=>{
+    const v=S.v[i],bad=v&&!right(i);
+    b.className=[b.dataset.c,S.puzzle[i]?'':'user',near.includes(i)?'peer':'',sv&&v==sv?'same':'',bad?'bad':'',i==s?'sel':''].join(' ');
+    b.replaceChildren();
+    if(v)b.textContent=v;
+    else if(S.n[i]){const g=document.createElement('span');g.className='notes';for(let d=1;d<10;d++){const x=document.createElement('span');x.textContent=S.n[i]>>d&1?d:'';g.append(x)}b.append(g)}
+    b.setAttribute('aria-label',`Row ${R(i)+1}, column ${C(i)+1}, ${v?v+(bad?', wrong':''):'empty'}`)});
+  pad.forEach((b,k)=>b.className=S.v.filter((v,i)=>v==k+1&&right(i)).length==9?'off':'');
+  $('best').textContent=fmt(Math.max(...best));$('diff').textContent=LV[S.lv];$('score').textContent=fmt(S.score);$('miss').textContent=S.miss+'/3';$('miss').className=S.miss?'hit':'';
+  $('notes').className=S.notes?'on':'';$('notes').setAttribute('aria-pressed',S.notes);$('nf').textContent=S.notes?'On':'Off';
+  $('hc').textContent=S.hints;$('hint').disabled=!S.hints;$('undo').disabled=!S.undo.length;
+  save()}
+$('undo').onclick=undo;$('erase').onclick=erase;$('hint').onclick=hint;
+$('notes').onclick=()=>{S.notes=!S.notes;draw()};
+$('back').onclick=$('e2').onclick=menu;$('resume').onclick=show;
+addEventListener('keydown',e=>{
+  if($('game').hidden||!$('end').hidden||e.ctrlKey&&e.key!='z'||e.metaKey&&e.key!='z')return;
+  const mv={ArrowUp:-9,ArrowDown:9,ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(mv){e.preventDefault();const t=S.sel+mv;if(t>=0&&t<81&&(Math.abs(mv)==9||R(t)==R(S.sel))){S.sel=t;draw();cells[t].focus()}}
+  else if(/^[1-9]$/.test(e.key))enter(+e.key);
+  else if(e.key=='Backspace'||e.key=='Delete')erase();
+  else if(e.key=='n')$('notes').click();
+  else if(e.key=='z')undo()});
+const boot=d=>{
+  if(!d?.best)try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(d?.best){S=d.S;best=d.best}
+  if(d?.open&&S)show();else menu()};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({...pack(),open:!$('game').hidden}));
+if(hot?.ready)hot.ready(boot);else boot(hot?.data??{});
+}
+</script>
+<script>navigator.serviceWorker?.register('sw.js').catch(()=>{})</script>
+</body></html>
