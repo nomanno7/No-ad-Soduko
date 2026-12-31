@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Sudoku</title>
-<meta name="claude:search" content="A Sudoku game with four difficulty levels: easy, medium, hard and expert. The player fills a 9x9 number grid with undo, erase, pencil notes and hints, and loses after three mistakes. Shows score and all-time best. Confetti falls when a puzzle is solved. Clean faded-green number puzzle board for phones.">
+<meta name="claude:search" content="A Sudoku game with four difficulty levels: easy, medium, hard and expert. The player fills a 9x9 number grid with undo, erase, pencil notes and hints, and loses after three mistakes. Shows score and all-time best. Unlimited hints explain step by step why a number fits. Confetti falls when a puzzle is solved. Clean faded-green number puzzle board for phones.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -61,8 +61,12 @@ h1{font-size:46px;line-height:1.05;margin:0;text-align:center}
 #tools button{display:grid;justify-items:center;gap:3px;min-height:58px;font-size:14px;font-weight:500;color:var(--soft);position:relative;align-content:center}
 #tools svg{width:28px;height:28px}
 #tools em{position:absolute;top:0;left:calc(50% + 6px);font-style:normal;font-size:13px;line-height:20px;font-weight:700;min-width:20px;padding:0 6px;border-radius:10px;background:var(--soft);color:var(--bg)}
-#tools .on{color:var(--acc)}#tools .on em,#hc{background:var(--acc)!important;color:var(--onacc)!important}
+#tools .on{color:var(--acc)}#tools .on em{background:var(--acc)!important;color:var(--onacc)!important}
 #tools button:disabled{opacity:.4}
+#tip{position:fixed;z-index:1;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,620px);display:flex;flex-direction:column;gap:8px;padding:14px 16px max(16px,env(safe-area-inset-bottom));background:var(--peer);border-top:3px solid var(--acc);border-radius:18px 18px 0 0}
+#tip h2{margin:0;font-size:18px;line-height:1.25}#tip p{margin:0;font-size:16px;line-height:1.4;overflow-y:auto;flex:1}
+#tip div{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none}#tip .big{min-height:46px;font-size:16px;padding:0 8px}#tip .alt{background:var(--same)}
+#board .why{box-shadow:inset 0 0 0 3px var(--acc);background:var(--same)}#board .tgt{background:var(--sel);box-shadow:inset 0 0 0 3px var(--ink)}
 #pad{display:grid;grid-template-columns:repeat(9,1fr)}
 #pad button{min-height:56px;font-size:36px;line-height:1;color:var(--acc);border-radius:10px}
 #pad button:active{background:var(--same)}#pad .off{visibility:hidden}
@@ -78,9 +82,10 @@ h1{font-size:46px;line-height:1.05;margin:0;text-align:center}
     <button id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4 4 8l4 4M4 8h10a6 6 0 0 1 0 12H8"/></svg>Undo</button>
     <button id="erase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5h13v14H8l-6-7zM12 9l6 6M18 9l-6 6"/></svg>Erase</button>
     <button id="notes" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>Notes<em id="nf">Off</em></button>
-    <button id="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17c0-3-3-4-3-8a6 6 0 0 1 12 0c0 4-3 5-3 8zM10 21h4"/></svg>Hint<em id="hc">3</em></button>
+    <button id="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17c0-3-3-4-3-8a6 6 0 0 1 12 0c0 4-3 5-3 8zM10 21h4"/></svg>Hint</button>
   </div>
   <div id="pad"></div>
+  <section id="tip" aria-live="polite" hidden><h2 id="tt"></h2><p id="tp"></p><div><button class="big alt" id="t1"></button><button class="big" id="t2"></button></div></section>
 </main>
 
 <style>
@@ -153,6 +158,107 @@ function make(level){
     if(g==want&&n<=clues+3||Date.now()-t>4000)return best}}
 return{make,solve,grade,peers,R,C,B}})();
 </script>
+<script id="coach">
+// Hint coach: finds the next number that logic allows and explains it in steps.
+const Coach=(()=>{
+const {R,C,B,peers}=Engine,all=[...Array(81).keys()],D=[1,2,3,4,5,6,7,8,9];
+const boxes=['top-left','top-middle','top-right','middle-left','centre','middle-right','bottom-left','bottom-middle','bottom-right'];
+const U=[];
+for(let k=0;k<9;k++)U.push({n:'the '+boxes[k]+' box',k:'b',c:all.filter(i=>B(i)==k)});
+for(let k=0;k<9;k++)U.push({n:'row '+(k+1),k:'r',c:all.filter(i=>R(i)==k)});
+for(let k=0;k<9;k++)U.push({n:'column '+(k+1),k:'c',c:all.filter(i=>C(i)==k)});
+const cap=s=>s[0].toUpperCase()+s.slice(1),nm=i=>`row ${R(i)+1}, column ${C(i)+1}`;
+const list=(a,w='and')=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+` ${w} `+a[a.length-1];
+const combos=(a,k)=>k?a.flatMap((x,i)=>combos(a.slice(i+1),k-1).map(y=>[x,...y])):[[]];
+const key=(i,d)=>i*10+d;
+
+// v: board with only correct numbers (0 elsewhere). prefer: the selected square.
+function explain(v,solution,prefer){
+  const c=v.map((x,i)=>x?[]:D.filter(d=>!peers[i].some(j=>v[j]==d)));
+  const cuts=[],by={};              // by[square+number] = the step that ruled it out
+  const ids=keys=>[...new Set(keys.map(k=>by[k]).filter(x=>x!=null))];
+  const others=(i,ds)=>D.filter(d=>!ds.includes(d)).map(d=>key(i,d));
+  const cut=(cells,ds,t,show,uses)=>{
+    const hit=cells.filter(i=>c[i].some(d=>ds.includes(d)));if(!hit.length)return false;
+    const need=ids(uses),n=cuts.length;
+    for(const i of hit){for(const d of c[i])if(ds.includes(d))by[key(i,d)]=n;c[i]=c[i].filter(d=>!ds.includes(d))}
+    cuts.push({t,cells:show,need});return true};
+
+  const single=i=>{                 // can square i be filled right now?
+    if(v[i])return null;
+    for(const u of U)if(u.c.includes(i)&&u.c.filter(j=>!v[j]).length==1)
+      return{i,d:c[i][0],need:[],cells:u.c.filter(j=>j!=i),t:`This is the last empty square in ${u.n}, and the only number missing is ${c[i][0]}.`};
+    for(const u of U)if(u.c.includes(i))for(const d of c[i]){
+      const rest=u.c.filter(j=>j!=i&&!v[j]);if(rest.some(j=>c[j].includes(d)))continue;
+      const need=ids(rest.map(j=>key(j,d))),w=new Set;
+      for(const j of rest)if(by[key(j,d)]==null){const p=peers[j].filter(k=>v[k]==d);if(!p.some(k=>w.has(k)))w.add(p[0])}
+      return{i,d,need,cells:[...w],t:`${cap(u.n)} still needs ${d==8?'an':'a'} ${d}. `+(w.size?`The outlined ${d}${w.size>1?'s block':' blocks'} ${need.length?'some of':'all'} its other empty squares`+(need.length?', and the earlier steps ruled out the rest':''):`The earlier steps ruled out its other empty squares`)+`, so the ${d} must go here.`}}
+    if(c[i].length==1){
+      const d=c[i][0],seen=new Set,cells=[],parts=[];
+      for(const u of [U[9+R(i)],U[18+C(i)],U[B(i)]]){const f=[];for(const j of u.c)if(v[j]&&!seen.has(v[j])){seen.add(v[j]);f.push(v[j]);cells.push(j)}if(f.length)parts.push([u.n,list(f.sort())])}
+      const gone=D.filter(x=>x!=d&&!seen.has(x));
+      return{i,d,cells,need:ids(gone.map(x=>key(i,x))),t:parts.map(([n,f],k)=>k?`${cap(n)} also rules out ${f}.`:`${cap(n)} already has ${f}.`).join(' ')+(gone.length?` The earlier steps ruled out ${list(gone)}.`:'')+` That leaves only ${d}.`}}
+    return null};
+
+  const eliminate=()=>{
+    for(const a of U)for(const d of D){const h=a.c.filter(i=>c[i].includes(d));if(h.length<2||h.length>3)continue;
+      for(const b of U)if(b!=a&&(a.k=='b'||b.k=='b')&&h.every(i=>b.c.includes(i))&&cut(b.c.filter(i=>!h.includes(i)),[d],
+        `In ${a.n}, ${d} can only go in the outlined squares. They are all in ${b.n} too, so no other square in ${b.n} can be ${d}.`,h,a.c.filter(i=>!h.includes(i)).map(i=>key(i,d))))return true}
+    for(const k of[2,3]){
+      for(const u of U){const e=u.c.filter(i=>!v[i]);
+        for(const t of combos(e,k)){const ds=[...new Set(t.flatMap(i=>c[i]))].sort();
+          if(ds.length==k&&cut(e.filter(i=>!t.includes(i)),ds,`The ${k==2?'two':'three'} outlined squares in ${u.n} can only hold ${list(ds)} between them. That uses those numbers up, so no other square in ${u.n} can be ${list(ds,'or')}.`,t,t.flatMap(i=>others(i,ds))))return true}}
+      for(const u of U){const e=u.c.filter(i=>!v[i]);
+        for(const ds of combos(D.filter(d=>e.some(i=>c[i].includes(d))),k)){const t=e.filter(i=>c[i].some(d=>ds.includes(d)));
+          if(t.length==k&&cut(t,D.filter(d=>!ds.includes(d)),`In ${u.n}, ${list(ds)} can only go in the ${k==2?'two':'three'} outlined squares. So those squares can't be any other number.`,t,e.filter(i=>!t.includes(i)).flatMap(i=>ds.map(d=>key(i,d)))))return true}}}
+    for(const d of D)for(const[a,o,on]of[['r',C,'column'],['c',R,'row']]){
+      const L=U.filter(u=>u.k==a).map(u=>({u,h:u.c.filter(i=>c[i].includes(d))})).filter(x=>x.h.length==2);
+      for(const[x,y]of combos(L,2)){const q=[...x.h,...y.h],ln=[...new Set(q.map(o))];
+        if(ln.length==2&&cut(all.filter(i=>ln.includes(o(i))&&!q.includes(i)),[d],`In ${x.u.n} and ${y.u.n}, ${d} can only go in ${on}s ${ln[0]+1} and ${ln[1]+1}. Each of those ${on}s gets one, so no other square in them can be ${d}.`,q,[x,y].flatMap(z=>z.u.c.filter(i=>!z.h.includes(i)).map(i=>key(i,d)))))return true}}
+    const two=all.filter(i=>c[i].length==2);
+    for(const p of two)for(const a of two)if(peers[p].includes(a))for(const b of two)if(b!=a&&peers[p].includes(b)){
+      const[x,y]=c[p],z=c[a].find(d=>d!=x);
+      if(c[a].includes(x)&&z!=y&&c[b].includes(y)&&c[b].includes(z)&&cut(peers[a].filter(i=>peers[b].includes(i)),[z],
+        `${cap(nm(p))} is ${x} or ${y}. If it's ${x}, ${nm(a)} must be ${z}. If it's ${y}, ${nm(b)} must be ${z}. One of them is ${z} either way, so any square that shares a line or box with both can't be ${z}.`,[p,a,b],[p,a,b].flatMap(i=>others(i,c[i]))))return true}
+    return suppose()};
+
+  // Try a number, follow the forced moves, and keep the shortest route to a dead end.
+  const suppose=()=>{
+    let best=null;
+    for(const s of all)for(const sd of c[s]){
+      const k=c.map(x=>x.slice()),done=v.slice(),moves=[],rem={};
+      const put=(i,d,from)=>{const n=moves.length;moves.push({i,d,from});done[i]=d;for(const x of k[i])if(x!=d)rem[key(i,x)]=n;k[i]=[];for(const j of peers[i])if(k[j].includes(d)){k[j]=k[j].filter(x=>x!=d);rem[key(j,d)]=n}};
+      put(s,sd,[]);let end=null;
+      while(!end&&moves.length<14){
+        let mv=null;
+        for(const i of all)if(!done[i]){
+          if(!k[i].length){end={from:D.map(d=>key(i,d)),t:`${nm(i)} has no number left`,at:i};break}
+          if(k[i].length==1&&!mv)mv=[i,k[i][0],others(i,k[i])]}
+        if(!end)for(const u of U){for(const d of D)if(!u.c.some(i=>done[i]==d)){const h=u.c.filter(i=>k[i].includes(d));
+          if(!h.length){end={from:u.c.map(i=>key(i,d)),t:`${u.n} has nowhere left for ${d}`};break}
+          if(h.length==1&&!mv)mv=[h[0],d,u.c.filter(i=>i!=h[0]).map(i=>key(i,d))]}if(end)break}
+        if(end)break;if(!mv)break;put(...mv)}
+      if(!end)continue;
+      const keep=new Set,uses=[...end.from];
+      const walk=f=>{for(const q of f){const n=rem[q];if(n!=null&&!keep.has(n)){keep.add(n);uses.push(...moves[n].from);walk(moves[n].from)}}};walk(end.from);
+      const m=[...keep].sort((a,b)=>a-b).filter(n=>n).map(n=>moves[n]);
+      const cost=m.length+(c[s].length>2?.5:0);
+      if(!best||cost<best.cost)best={cost,s,sd,m,end,uses}}
+    if(!best)return false;
+    const{s,sd,m,end,uses}=best;
+    return cut([s],[sd],`Suppose ${nm(s)} were ${sd}. `+(m.length?`That forces ${m.map(x=>`${x.d} in ${nm(x.i)}`).join(', then ')}. But then `:'Then ')+`${end.t}, which is impossible. So ${nm(s)} can't be ${sd}.`,[s,...m.map(x=>x.i),...(end.at!=null?[end.at]:[])],uses)};
+
+  let hit=prefer>=0?single(prefer):null;
+  while(!hit){
+    const f=all.map(single).filter(Boolean);
+    if(f.length){hit=f.map(h=>{const s=new Set,w=a=>a.forEach(n=>{if(!s.has(n)){s.add(n);w(cuts[n].need)}});w(h.need);return{...h,s}}).sort((a,b)=>a.s.size-b.s.size||a.cells.length-b.cells.length)[0];break}
+    if(!eliminate())break}
+  if(!hit){const i=prefer>=0&&!v[prefer]?prefer:v.indexOf(0);
+    return{i,d:solution[i],guess:true,steps:[{cells:[],t:`This one needs a long chain of logic. Every number except ${solution[i]} leads to a dead end further on.`}]}}
+  const pre=[...(hit.s||[])].sort((a,b)=>a-b).map(n=>({t:cuts[n].t,cells:cuts[n].cells}));
+  return{i:hit.i,d:hit.d,steps:[...pre,{t:hit.t,cells:hit.cells,last:true}]}}
+return{explain}})();
+</script>
 <script>
 {
 const $=id=>document.getElementById(id),{peers,R,C}=Engine;
@@ -164,10 +270,10 @@ const fmt=n=>n.toLocaleString();
 const mk=(p,cls,txt)=>{const b=document.createElement('button');if(cls)b.className=cls;if(txt!=null)b.textContent=txt;p.append(b);return b};
 
 const lvBtns=LV.map((n,i)=>{const b=mk($('levels'),'',n),s=document.createElement('small');b.append(s);b.id='lv'+i;b.onclick=()=>start(i);return b});
-const cells=[...Array(81)].map((_,i)=>{const r=R(i),c=C(i),b=mk($('board'),[c==8?'er':c%3==2?'r':'',r==8?'ed':r%3==2?'d':''].join(' ').trim());b.dataset.c=b.className;b.onclick=()=>{if(S){S.sel=i;draw()}};return b});
+const cells=[...Array(81)].map((_,i)=>{const r=R(i),c=C(i),b=mk($('board'),[c==8?'er':c%3==2?'r':'',r==8?'ed':r%3==2?'d':''].join(' ').trim());b.dataset.c=b.className;b.onclick=()=>{if(S){closeHint();S.sel=i;draw()}};return b});
 const pad=[...Array(9)].map((_,k)=>{const b=mk($('pad'),'',k+1);b.onclick=()=>enter(k+1);return b});
 
-function menu(){stopConfetti();
+function menu(){stopConfetti();closeHint();
   $('game').hidden=$('end').hidden=true;$('menu').hidden=false;$('msg').textContent='Choose a difficulty';
   const live=S&&!S.over;$('resume').hidden=!live;
   if(live)$('resume').textContent=`Continue ${LV[S.lv]} game`;
@@ -176,9 +282,9 @@ function start(lv){
   $('msg').textContent='Creating your puzzle…';lvBtns.forEach(b=>b.disabled=true);
   setTimeout(()=>{const m=Engine.make(lv);begin(lv,m.puzzle,m.solution)},40)}
 function begin(lv,puzzle,solution){
-  S={lv,puzzle,solution,v:puzzle.slice(),n:Array(81).fill(0),paid:Array(81).fill(0),sel:puzzle.indexOf(0),score:0,miss:0,hints:3,combo:0,notes:false,undo:[],over:''};
+  S={lv,puzzle,solution,v:puzzle.slice(),n:Array(81).fill(0),paid:Array(81).fill(0),sel:puzzle.indexOf(0),score:0,miss:0,used:0,combo:0,notes:false,undo:[],over:''};
   show()}
-function show(){stopConfetti();$('menu').hidden=$('end').hidden=true;$('game').hidden=false;draw();if(S.over)finish()}
+function show(){stopConfetti();closeHint();S.used??=3-(S.hints??3);$('menu').hidden=$('end').hidden=true;$('game').hidden=false;draw();if(S.over)finish()}
 const push=()=>{S.undo.push([S.v.slice(),S.n.slice()]);if(S.undo.length>200)S.undo.shift()};
 const right=i=>S.v[i]==S.solution[i];
 function place(i,d){S.v[i]=d;S.n[i]=0;if(d==S.solution[i])for(const j of peers[i])S.n[j]&=~(1<<d)}
@@ -192,15 +298,29 @@ function enter(d){
   check();react(i)}
 function check(){
   if(S.miss>=3)S.over='lost';
-  else if(S.v.every((_,i)=>right(i))){S.over='won';S.score+=PTS[S.lv]*(10+5*(3-S.miss)+5*S.hints)}
+  else if(S.v.every((_,i)=>right(i))){S.over='won';S.score+=PTS[S.lv]*(10+5*(3-S.miss)+5*Math.max(0,3-S.used))}
   if(S.over){S.record=S.score>Math.max(...best);best[S.lv]=Math.max(best[S.lv],S.score)}
   draw();if(S.over)finish();if(S.over=='won')confetti()}
 function erase(){const i=S.sel;if(S.over||i<0||right(i)||!(S.v[i]||S.n[i]))return;push();S.v[i]=0;S.n[i]=0;draw()}
 function undo(){if(S.over||!S.undo.length)return;[S.v,S.n]=S.undo.pop();draw()}
+// H is the open hint: {i,d,steps,k} where k is the step on show.
+let H=null;
+function closeHint(){H=null;$('tip').hidden=true}
 function hint(){
-  if(S.over||!S.hints)return;
-  let i=S.sel;if(i<0||right(i)){const e=S.v.map((_,k)=>k).filter(k=>!right(k));i=e[Math.random()*e.length|0]}
-  push();S.sel=i;S.hints--;S.paid[i]=1;place(i,S.solution[i]);check();react(i)}
+  if(S.over)return;
+  const ok=S.v.map((v,i)=>right(i)?v:0),wrong=S.v.some((v,i)=>v&&!right(i));
+  H=Coach.explain(ok,S.solution,right(S.sel)?-1:S.sel);H.k=0;H.wrong=wrong;
+  if(!S.paid[H.i]){S.paid[H.i]=1;S.used++}
+  S.sel=H.i;draw();tip()}
+function tip(){
+  const n=H.steps.length,last=H.k==n-1;
+  $('tt').textContent=(n>1?`Step ${H.k+1} of ${n}: `:'')+(last?`row ${R(H.i)+1}, column ${C(H.i)+1} is ${H.d}`:'rule some numbers out');
+  $('tt').textContent=$('tt').textContent.replace(/^r/,'R');
+  $('tp').textContent=(H.wrong&&!H.k?'Ignore the red number, it\'s wrong. ':'')+H.steps[H.k].t;$('tp').scrollTop=0;
+  $('t1').textContent=H.k?'Back':'Close';$('t2').textContent=last?`Place ${H.d}`:'Next';
+  $('tip').hidden=false;
+  $('tip').style.maxHeight=Math.max(200,innerHeight-$('board').getBoundingClientRect().bottom-4)+'px'}
+function placeHint(){const{i,d}=H;closeHint();push();place(i,d);check();react(i)}
 const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 // Correct numbers pop with a green flash; wrong ones shake.
 function react(i){
@@ -232,10 +352,10 @@ function finish(){
   $('e1').onclick=()=>{if(w){const l=S.lv;menu();start(l)}else begin(S.lv,S.puzzle,S.solution)};
   $('end').hidden=false;$('e1').focus({preventScroll:true})}
 function draw(){
-  const s=S.sel,sv=s>=0?S.v[s]:0,near=s>=0?peers[s]:[];
+  const s=S.sel,sv=s>=0?S.v[s]:0,near=s>=0&&!H?peers[s]:[],why=H?H.steps[H.k].cells:[];
   cells.forEach((b,i)=>{
     const v=S.v[i],bad=v&&!right(i);
-    b.className=[b.dataset.c,S.puzzle[i]?'':'user',near.includes(i)?'peer':'',sv&&v==sv?'same':'',bad?'bad':'',i==s?'sel':''].join(' ');
+    b.className=[b.dataset.c,S.puzzle[i]?'':'user',near.includes(i)?'peer':'',!H&&sv&&v==sv?'same':'',bad?'bad':'',H?(i==H.i&&H.k==H.steps.length-1?'tgt':why.includes(i)?'why':''):i==s?'sel':''].join(' ');
     b.replaceChildren();
     if(v)b.textContent=v;
     else if(S.n[i]){const g=document.createElement('span');g.className='notes';for(let d=1;d<10;d++){const x=document.createElement('span');x.textContent=S.n[i]>>d&1?d:'';g.append(x)}b.append(g)}
@@ -243,13 +363,16 @@ function draw(){
   pad.forEach((b,k)=>b.className=S.v.filter((v,i)=>v==k+1&&right(i)).length==9?'off':'');
   $('best').textContent=fmt(Math.max(...best));$('diff').textContent=LV[S.lv];$('score').textContent=fmt(S.score);$('miss').textContent=S.miss+'/3';$('miss').className=S.miss?'hit':'';
   $('notes').className=S.notes?'on':'';$('notes').setAttribute('aria-pressed',S.notes);$('nf').textContent=S.notes?'On':'Off';
-  $('hc').textContent=S.hints;$('hint').disabled=!S.hints;$('undo').disabled=!S.undo.length;
+  $('undo').disabled=!S.undo.length;
   save()}
 $('undo').onclick=undo;$('erase').onclick=erase;$('hint').onclick=hint;
+$('t1').onclick=()=>{if(H.k){H.k--;draw();tip()}else{closeHint();draw()}};
+$('t2').onclick=()=>{if(H.k<H.steps.length-1){H.k++;draw();tip()}else placeHint()};
 $('notes').onclick=()=>{S.notes=!S.notes;draw()};
 $('back').onclick=$('e2').onclick=menu;$('resume').onclick=show;
 addEventListener('keydown',e=>{
   if($('game').hidden||!$('end').hidden||e.ctrlKey&&e.key!='z'||e.metaKey&&e.key!='z')return;
+  if(H){if(e.key=='Escape'){closeHint();draw()}if(e.key!='Enter'&&e.key!='Tab')return;return}
   const mv={ArrowUp:-9,ArrowDown:9,ArrowLeft:-1,ArrowRight:1}[e.key];
   if(mv){e.preventDefault();const t=S.sel+mv;if(t>=0&&t<81&&(Math.abs(mv)==9||R(t)==R(S.sel))){S.sel=t;draw();cells[t].focus()}}
   else if(/^[1-9]$/.test(e.key))enter(+e.key);
